@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "ProgramSettings": {
+      "title": "ProgramSettings",
+      "description": "Global metadata for the AX Copilot Training Progress dashboard, including formula notice, catalog change timestamp, and last Excel import summary.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Dashboard title shown in header banner."
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Dashboard subtitle shown below title."
+        },
+        "formulaNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Methodology and eligibility explanation displayed in the amber banner."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Tracks whether the initial 27 teams and 30 lessons were seeded."
+        },
+        "sourceFileName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Filename of the most recent HC User spreadsheet imported."
+        },
+        "lastImportAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of the most recent headcount import."
+        },
+        "lastCatalogChangeAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of the last lesson availability change."
+        },
+        "revalidationPending": {
+          "type": "boolean",
+          "description": "True when lesson availability changed and counts need review."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last settings update."
+        }
+      },
+      "required": ["title", "subtitle", "formulaNote", "seeded", "revalidationPending", "updatedAt"]
+    },
+    "TeamRecord": {
+      "title": "TeamRecord",
+      "description": "Aggregated training completion record for a single LGEVH team (no employee PII).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Official team name matching column Y in HC User spreadsheet."
+        },
+        "division": {
+          "type": "string",
+          "enum": ["IVI", "Common"],
+          "description": "Top-level division bucket."
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sub-group label such as IVI Division, IVI PE Team, Business Management, HR/Supporting, Innovation, or SHEE."
+        },
+        "headcount": {
+          "type": "number",
+          "description": "Total eligible staff headcount for the team."
+        },
+        "completedCount": {
+          "type": "number",
+          "description": "Number of employees who completed every currently available lesson."
+        },
+        "reported": {
+          "type": "boolean",
+          "description": "Whether the team has reported a completion result (false renders as Pending)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional coordinator note or follow-up comment."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last update."
+        }
+      },
+      "required": ["name", "division", "group", "headcount", "completedCount", "reported", "notes", "sortOrder", "updatedAt"]
+    },
+    "LessonRecord": {
+      "title": "LessonRecord",
+      "description": "Entry in the 30-lesson AX Copilot course catalog.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$",
+          "description": "Short lesson identifier such as L01."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Lesson title."
+        },
+        "module": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Course module or track name."
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Estimated completion time in minutes."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether the lesson is currently open and counted in completion requirements."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional short lesson description."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Sequence index in catalog."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last update."
+        }
+      },
+      "required": ["code", "title", "module", "durationMinutes", "available", "description", "sortOrder", "updatedAt"]
+    },
+    "ImportLog": {
+      "title": "ImportLog",
+      "description": "Lightweight summary audit record of an HC User Excel headcount import (zero employee PII).",
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Uploaded Excel/CSV filename."
+        },
+        "totalRows": {
+          "type": "number",
+          "description": "Total data rows scanned in spreadsheet."
+        },
+        "eligibleRows": {
+          "type": "number",
+          "description": "Rows matching W=Staff and eligible column L ranks."
+        },
+        "matchedTeams": {
+          "type": "number",
+          "description": "Number of tracked teams matched and updated."
+        },
+        "totalHeadcount": {
+          "type": "number",
+          "description": "Resulting total eligible staff headcount."
+        },
+        "importedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "ISO timestamp when import was applied."
+        }
+      },
+      "required": ["fileName", "totalRows", "eligibleRows", "matchedTeams", "totalHeadcount", "importedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ProgramSettings" },
+      "description": "Global dashboard settings and initialization marker."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/TeamRecord" },
+      "description": "Tracked LGEVH teams and their headcount/completion metrics."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonRecord" },
+      "description": "Editable AX Copilot course catalog lessons."
+    },
+    "/importLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ImportLog" },
+      "description": "Summary logs of HC User spreadsheet imports (aggregated counts only, no PII)."
+    }
+  }
+}

@@ -1,0 +1,136 @@
+rules_version = '2';
+
+// Note: Open link-sharing read/write access was explicitly chosen by the app owner
+// so anyone with the URL can view and update training progress without sign-in.
+// All writes are strictly constrained by schema blueprints, field allowlists, ID guards,
+// string length limits, and numeric range bounds to block malformed or oversized data.
+// Review and enable Firebase Authentication before sharing widely with untrusted users.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDivision(div) {
+      return div == 'IVI' || div == 'Common';
+    }
+
+    function isValidProgramSettings(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'formulaNote', 'seeded', 'revalidationPending', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'formulaNote', 'seeded', 'sourceFileName', 'lastImportAt', 'lastCatalogChangeAt', 'revalidationPending', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 200
+        && data.formulaNote is string && data.formulaNote.size() >= 1 && data.formulaNote.size() <= 1000
+        && data.seeded is bool
+        && data.revalidationPending is bool
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 200))
+        && (!('lastImportAt' in data) || (data.lastImportAt is string && data.lastImportAt.size() <= 64))
+        && (!('lastCatalogChangeAt' in data) || (data.lastCatalogChangeAt is string && data.lastCatalogChangeAt.size() <= 64));
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['name', 'division', 'group', 'headcount', 'completedCount', 'reported', 'notes', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'division', 'group', 'headcount', 'completedCount', 'reported', 'notes', 'sortOrder', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isValidDivision(data.division)
+        && data.group is string && data.group.size() >= 1 && data.group.size() <= 80
+        && data.headcount is number && data.headcount >= 0 && data.headcount <= 10000
+        && data.completedCount is number && data.completedCount >= 0 && data.completedCount <= data.headcount
+        && data.reported is bool
+        && data.notes is string && data.notes.size() <= 500
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidLesson(data) {
+      return data.keys().hasAll(['code', 'title', 'module', 'durationMinutes', 'available', 'description', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'title', 'module', 'durationMinutes', 'available', 'description', 'sortOrder', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 30 && data.code.matches('^[a-zA-Z0-9_\\-\\.]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.module is string && data.module.size() >= 1 && data.module.size() <= 80
+        && data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 1440
+        && data.available is bool
+        && data.description is string && data.description.size() <= 400
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidImportLog(data) {
+      return data.keys().hasAll(['fileName', 'totalRows', 'eligibleRows', 'matchedTeams', 'totalHeadcount', 'importedAt'])
+        && data.keys().hasOnly(['fileName', 'totalRows', 'eligibleRows', 'matchedTeams', 'totalHeadcount', 'importedAt'])
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.totalRows is number && data.totalRows >= 0 && data.totalRows <= 500000
+        && data.eligibleRows is number && data.eligibleRows >= 0 && data.eligibleRows <= 500000
+        && data.matchedTeams is number && data.matchedTeams >= 0 && data.matchedTeams <= 10000
+        && data.totalHeadcount is number && data.totalHeadcount >= 0 && data.totalHeadcount <= 500000
+        && data.importedAt is string && data.importedAt.size() >= 1 && data.importedAt.size() <= 64;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Program metadata & settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow create: if isValidId(settingId) && settingId == 'program' && isValidProgramSettings(incoming());
+      allow update: if isValidId(settingId) && settingId == 'program' && isValidProgramSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'formulaNote', 'seeded', 'sourceFileName',
+          'lastImportAt', 'lastCatalogChangeAt', 'revalidationPending', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Teams collection (aggregated metrics only, no employee PII)
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId);
+      allow list: if resource.data.division == 'IVI' || resource.data.division == 'Common';
+      allow create: if isValidId(teamId) && isValidTeam(incoming());
+      allow update: if isValidId(teamId) && isValidTeam(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'reported', 'notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['headcount', 'completedCount', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'division', 'group', 'headcount', 'completedCount', 'reported', 'notes', 'sortOrder', 'updatedAt'])
+        );
+      allow delete: if isValidId(teamId);
+    }
+
+    // Course catalog lessons
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId);
+      allow list: if resource.data.available == true || resource.data.available == false;
+      allow create: if isValidId(lessonId) && isValidLesson(incoming());
+      allow update: if isValidId(lessonId) && isValidLesson(incoming())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['available', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'module', 'durationMinutes', 'available', 'description', 'sortOrder', 'updatedAt'])
+        );
+      allow delete: if isValidId(lessonId);
+    }
+
+    // Import summary logs (no employee PII)
+    match /importLogs/{logId} {
+      allow get: if isValidId(logId);
+      allow list: if resource.data.importedAt is string && resource.data.importedAt.size() > 0;
+      allow create: if isValidId(logId) && isValidImportLog(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

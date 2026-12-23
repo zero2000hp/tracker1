@@ -1,0 +1,6 @@
+{
+  "name": "AX Copilot Training Progress",
+  "description": "LGEVH team-level AX Copilot training completion monitoring dashboard with live Firestore sync, Excel headcount import, editable course catalog, and Excel/PDF reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
